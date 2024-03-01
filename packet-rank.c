@@ -12,7 +12,7 @@ static int dissect_rank(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_,
     // Clear the info column.
     col_clear(pinfo->cinfo, COL_INFO);
 
-    proto_item* tree_item = proto_tree_add_item(tree, proto_rank, tvb, 0, -1, ENC_NA);
+    //proto_item* tree_item = proto_tree_add_item(tree, proto_rank, tvb, 0, -1, ENC_NA);
 
     return tvb_captured_length(tvb);
 }
