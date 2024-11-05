@@ -1,3 +1,15 @@
+/**
+ * @file packet-rank.c
+ *
+ * @brief This file describes the instructions to dissect Rank packets in Wireshark.
+ *
+ * @author Rui Eduardo Lopes
+ * Contact: ruieduardo.fa.lopes@av.it.pt
+ * @author Pedro Almeida
+ * Contact: pedro22@ua.pt
+ *
+ */
+
 #include "config.h"
 
 #include "epan/packet.h"
