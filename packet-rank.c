@@ -1,6 +1,7 @@
 #include "config.h"
 
-#include <epan/packet.h>
+#include "epan/packet.h"
+#include "epan/wscbor.h"
 
 #define RANK_ETHERTYPE 0x7265
 
@@ -36,12 +37,13 @@ static int hf_rank_listener_ipv6;
 static int hf_rank_listener_dds;
 static int hf_rank_listener_6;
 static int hf_rank_listener_7;
-static int hf_rank_payload;
 static int hf_rank_payload_length;
+static int hf_rank_payload;
 static int hf_rank_rep_reserved;
 static int hf_rank_bid_value;
 static int ett_rank;
 static int proto_rank;
+static int ett_payload;
 
 static const value_string listener_length_names[] = {
         {0, "LEN_LT_CODE_0 (Unknown)"},
@@ -96,7 +98,7 @@ static int dissect_rank(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_,
     proto_tree_add_item(rank_tree, hf_rank_pdu_uuid, tvb, offset, 16, ENC_BIG_ENDIAN);
     offset += 16;
 
-    g_print("Packet type is %d (%s), in comparison with constant of %d.\n", packet_type, val_to_str(packet_type, ranktypenames, "Unknown (0x%02x)"), RANK_TYPE_EAR);
+    // g_print("Packet type is %d (%s), in comparison with constant of %d.\n", packet_type, val_to_str(packet_type, ranktypenames, "Unknown (0x%02x)"), RANK_TYPE_EAR);
 
     switch (packet_type) {
         case RANK_TYPE_EAR:
@@ -104,9 +106,9 @@ static int dissect_rank(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_,
             proto_tree_add_item(rank_tree, hf_rank_len_lt, tvb, offset, 1, ENC_BIG_ENDIAN);
             proto_tree_add_item(rank_tree, hf_rank_ear_reserved, tvb, offset, 1, ENC_BIG_ENDIAN);
             offset += 1;
-            g_print("Offset has been passed over to 1\n");
-            g_print("Value is %d", hf_rank_len_lt);
-            g_print("Getting bits %d...\n", tvb_get_bits(tvb, (offset-1)*8+3, 3, ENC_BIG_ENDIAN));
+            // g_print("Offset has been passed over to 1\n");
+            // g_print("Value is %d", hf_rank_len_lt);
+            // g_print("Getting bits %d...\n", tvb_get_bits(tvb, (offset-1)*8+3, 3, ENC_BIG_ENDIAN));
             switch (tvb_get_bits(tvb, (offset-1)*8+3, 3, ENC_BIG_ENDIAN)) {
                 case 0:
                     proto_tree_add_item(rank_tree, hf_rank_listener_0, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -143,7 +145,19 @@ static int dissect_rank(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_,
             }
             proto_tree_add_item(rank_tree, hf_rank_payload_length, tvb, offset, 2, ENC_BIG_ENDIAN);
             offset += 2;
-            proto_tree_add_item(rank_tree, hf_rank_payload, tvb, offset, -1, ENC_BIG_ENDIAN);
+
+            proto_item* ear_payload_tree_pointer = proto_tree_add_item(rank_tree, hf_rank_payload, tvb, offset, -1, ENC_BIG_ENDIAN);
+            proto_tree* ear_payload_tree = proto_item_add_subtree(ear_payload_tree_pointer, ett_payload);
+
+            dissector_handle_t cbor_handle_ear = find_dissector("cbor");
+            if (cbor_handle_ear != NULL) {
+                tvbuff_t* payload = tvb_new_subset_remaining(tvb, offset);
+                call_dissector(cbor_handle_ear, payload, pinfo, ear_payload_tree);
+            }
+            else {
+                g_print("CBOR dissector not found.");
+            }
+
             break;
         case RANK_TYPE_MAR:
             proto_tree_add_item(rank_tree, hf_rank_priority, tvb, offset, 1, ENC_BIG_ENDIAN);
@@ -186,7 +200,18 @@ static int dissect_rank(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_,
             }
             proto_tree_add_item(rank_tree, hf_rank_payload_length, tvb, offset, 2, ENC_BIG_ENDIAN);
             offset += 2;
-            proto_tree_add_item(rank_tree, hf_rank_payload, tvb, offset, -1, ENC_BIG_ENDIAN);
+
+            proto_item* mar_payload_tree_pointer = proto_tree_add_item(rank_tree, hf_rank_payload, tvb, offset, -1, ENC_BIG_ENDIAN);
+            proto_tree* mar_payload_tree = proto_item_add_subtree(mar_payload_tree_pointer, ett_payload);
+
+            dissector_handle_t cbor_handle_mar = find_dissector("cbor");
+            if (cbor_handle_mar != NULL) {
+                tvbuff_t* payload = tvb_new_subset_remaining(tvb, offset);
+                call_dissector(cbor_handle_mar, payload, pinfo, mar_payload_tree);
+            }
+            else {
+                g_print("CBOR dissector not found.");
+            }
             break;
         case RANK_TYPE_BID:
             proto_tree_add_item(rank_tree, hf_rank_bid_value, tvb, offset, 4, ENC_BIG_ENDIAN);
@@ -306,7 +331,8 @@ void proto_register_rank(void) {
 
     // Setup protocol subtree array.
     static int* ett[] = {
-            &ett_rank
+            &ett_rank,
+            &ett_payload
     };
 
     proto_rank = proto_register_protocol(
